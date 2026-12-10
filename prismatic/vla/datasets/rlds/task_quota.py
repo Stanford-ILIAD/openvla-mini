@@ -52,6 +52,7 @@ class TaskQuota:
         streams = [shuffled_frames(pools[task], rng) for task in sorted(pools)]
         base, remainder = divmod(self.batch_size, LIBERO_TASK_COUNT)
         base_slots = np.tile(np.arange(LIBERO_TASK_COUNT), base)
+        # Advance through the rotation until the offset wraps and every task has received the same number of extras.
         offset = 0
         while True:
             if offset == 0:

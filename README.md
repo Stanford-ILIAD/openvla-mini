@@ -488,7 +488,8 @@ We have [LIBERO pretrained models here](https://huggingface.co/collections/Stanf
 Set `--task_quota_sampling True` so that each device's training batch covers all ten tasks of one LIBERO suite.
 Choose `libero_object_no_noops`, `libero_spatial_no_noops`, `libero_goal_no_noops`, or `libero_10_no_noops`
 as `--vla.data_mix`. For a batch of 16, the sampler reserves one slot per task and rotates the six extra slots,
-giving each task eight samples over five batches. Use a per-device batch size of at least 10 and set the global
+giving each task eight samples over five batches. For any per-device batch size of at least 10, the sampler
+assigns `batch_size // 10` slots to each task and rotates the `batch_size % 10` remaining slots. Set the global
 batch size to the per-device batch size times the number of training processes.
 
 The sampler builds pools from up to 50,000 shuffled training frames per process before image decoding.

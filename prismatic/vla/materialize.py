@@ -6,7 +6,7 @@ exports individual functions for clear control flow.
 """
 
 from pathlib import Path
-from typing import Tuple, Type
+from typing import Optional, Tuple, Type
 
 from torch.utils.data import Dataset
 from transformers import PreTrainedTokenizerBase
@@ -17,6 +17,7 @@ from prismatic.models.backbones.vision.base_vision import WrapSequenceImageTrans
 from prismatic.util.data_utils import PaddedCollatorForActionPrediction
 from prismatic.vla.action_tokenizer import ACTION_TOKENIZERS, ActionTokenizer
 from prismatic.vla.datasets import EpisodicRLDSDataset, RLDSBatchTransform, RLDSDataset
+from prismatic.vla.datasets.rlds.task_quota import TaskQuota
 
 
 def get_vla_dataset_and_collator(
@@ -36,6 +37,7 @@ def get_vla_dataset_and_collator(
     future_action_window_size: int = 0,
     image_window_size: int = 1,
     use_wrist_image: bool = False,
+    task_quota: Optional[TaskQuota] = None,
 ) -> Tuple[Dataset, ActionTokenizer, PaddedCollatorForActionPrediction]:
     """Initialize RLDS Dataset (wraps TFDS), ActionTokenizer, and initialize transform/collation functions."""
 
@@ -81,6 +83,7 @@ def get_vla_dataset_and_collator(
         future_action_window_size=future_action_window_size,
         image_window_size=image_window_size,
         load_camera_views=load_camera_views,
+        task_quota=task_quota,
     )
 
     return dataset, action_tokenizer, collator

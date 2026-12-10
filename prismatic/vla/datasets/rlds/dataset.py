@@ -17,6 +17,7 @@ import tensorflow_datasets as tfds
 
 from prismatic.overwatch import initialize_overwatch
 from prismatic.vla.datasets.rlds import obs_transforms, traj_transforms
+from prismatic.vla.datasets.rlds.task_quota import LIBERO_OBJECT_DATASET, TaskQuota
 from prismatic.vla.datasets.rlds.utils import goal_relabeling, task_augmentation
 from prismatic.vla.datasets.rlds.utils.data_utils import (
     NormalizationType,
@@ -466,6 +467,7 @@ def make_interleaved_dataset(
     balance_weights: bool = False,
     traj_transform_threads: Optional[int] = None,
     traj_read_threads: Optional[int] = None,
+    task_quota: Optional[TaskQuota] = None,
 ) -> dl.DLataset:
     """
     Creates an interleaved dataset from list of dataset configs (kwargs). Returns a dataset of batched frames.
@@ -489,7 +491,14 @@ def make_interleaved_dataset(
             datasets according to their sampling weights. If None, defaults to AUTOTUNE for every dataset.
         traj_read_threads: total number of parallel read workers for trajectory transforms, distributed across
             datasets according to their sampling weights. If None, defaults to AUTOTUNE for every dataset.
+        task_quota: optional per-batch task quotas for training on LIBERO-Object.
     """
+    if task_quota is not None:
+        if not train or [kwargs["name"] for kwargs in dataset_kwargs_list] != [LIBERO_OBJECT_DATASET]:
+            raise ValueError(f"Task quota sampling requires the {LIBERO_OBJECT_DATASET} training dataset.")
+        if batch_size is not None and batch_size != task_quota.batch_size:
+            raise ValueError("RLDS batch size must match the task quota batch size.")
+
     # Default to uniform sampling (if `sample_weights` is not specified)
     if not sample_weights:
         sample_weights = [1.0] * len(dataset_kwargs_list)
@@ -569,7 +578,10 @@ def make_interleaved_dataset(
 
     # Shuffle the Dataset
     #   =>> IMPORTANT :: Shuffle AFTER .cache(), or else memory will still leak!
-    dataset = dataset.shuffle(shuffle_buffer_size)
+    if task_quota is None:
+        dataset = dataset.shuffle(shuffle_buffer_size)
+    else:
+        dataset = task_quota.apply(dataset.shuffle(shuffle_buffer_size, seed=task_quota.seed))
 
     # Apply Frame Transforms
     overwatch.info("Applying frame transforms on dataset...")

@@ -7,7 +7,7 @@ format to OpenVLA, IterableDataset shim.
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Tuple, Type
+from typing import Any, Dict, Optional, Tuple, Type
 
 import numpy as np
 import torch
@@ -22,6 +22,7 @@ from prismatic.util.data_utils import tree_map
 from prismatic.vla.action_tokenizer import ActionTokenizer
 from prismatic.vla.datasets.rlds import make_interleaved_dataset, make_single_dataset
 from prismatic.vla.datasets.rlds.oxe import OXE_NAMED_MIXTURES, get_oxe_dataset_kwargs_and_weights
+from prismatic.vla.datasets.rlds.task_quota import TaskQuota
 from prismatic.vla.datasets.rlds.utils.data_utils import NormalizationType
 
 # HuggingFace Default / LLaMa-2 IGNORE_INDEX (for labels)
@@ -117,6 +118,7 @@ class RLDSDataset(IterableDataset):
         future_action_window_size: int = 0,
         image_window_size: int = 1,
         load_camera_views: tuple = ("primary",),
+        task_quota: Optional[TaskQuota] = None,
     ) -> None:
         """Lightweight wrapper around RLDS TFDS Pipeline for use with PyTorch/OpenVLA Data Loaders."""
         self.data_root_dir, self.data_mix, self.batch_transform = data_root_dir, data_mix, batch_transform
@@ -158,6 +160,9 @@ class RLDSDataset(IterableDataset):
             train=train,
         )
 
+        if task_quota is not None:
+            rlds_config["task_quota"] = task_quota
+
         # If applicable, enable image augmentations
         if image_aug:
             rlds_config["frame_transform_kwargs"].update({"image_augment_kwargs" : dict(
@@ -198,6 +203,8 @@ class EpisodicRLDSDataset(RLDSDataset):
     """Returns full episodes as list of steps instead of individual transitions (useful for visualizations)."""
 
     def make_dataset(self, rlds_config):
+        if "task_quota" in rlds_config:
+            raise ValueError("Task quota sampling requires frame batches, not an episodic dataset.")
         per_dataset_kwargs = rlds_config["dataset_kwargs_list"]
         assert len(per_dataset_kwargs) == 1, "Only support single-dataset `mixes` for episodic datasets."
 

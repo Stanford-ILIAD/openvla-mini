@@ -483,6 +483,27 @@ torchrun --standalone --nnodes 1 --nproc-per-node 8 vla-scripts/train.py \
 
 We have [LIBERO pretrained models here](https://huggingface.co/collections/Stanford-ILIAD/minivla-675a2a9aca369ff3a6c04e33)
 
+#### Task quota sampling for LIBERO-Object
+
+Set `--task_quota_sampling True` to balance the ten tasks in `libero_object_no_noops` by language instruction.
+Each device's batch includes every task. For a batch of 16, six tasks receive one extra draw, and those draws
+rotate so that every task is sampled eight times over five batches. Use a per-device batch size of at least 10
+and set the global batch size to the per-device batch size times the number of training processes.
+
+The sampler builds pools from up to 50,000 shuffled training frames per process before image decoding.
+It starts drawing batches after the pools are ready and reshuffles each task's pool when it is exhausted.
+The default sampling behavior is available with `--task_quota_sampling False`.
+
+```bash
+torchrun --standalone --nnodes=1 --nproc-per-node=1 vla-scripts/train.py \
+  --vla.type prism-qwen25-dinosiglip-224px+0_5b+mx-libero-90 \
+  --vla.data_mix libero_object_no_noops \
+  --vla.expected_world_size 1 --vla.per_device_batch_size 16 --vla.global_batch_size 16 \
+  --data_root_dir /path/to/libero-rlds --run_root_dir /path/to/runs \
+  --pretrained_checkpoint /path/to/minivla-libero90/checkpoints/step-XXXXX.pt \
+  --is_resume False --task_quota_sampling True --trackers '["jsonl"]'
+```
+
 ---
 
 ## Action Chunking

@@ -1,4 +1,4 @@
-"""Task-balanced frame sampling for LIBERO-Object."""
+"""Task-balanced frame sampling for individual LIBERO suites."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -9,8 +9,13 @@ import dlimp as dl
 import numpy as np
 import tensorflow as tf
 
-LIBERO_OBJECT_DATASET = "libero_object_no_noops"
-LIBERO_OBJECT_TASKS = 10
+LIBERO_TEN_TASK_DATASETS = (
+    "libero_object_no_noops",
+    "libero_spatial_no_noops",
+    "libero_goal_no_noops",
+    "libero_10_no_noops",
+)
+LIBERO_TASK_COUNT = 10
 QUOTA_POOL_SIZE = 50_000
 
 
@@ -26,8 +31,8 @@ class TaskQuota:
     seed: int
 
     def __post_init__(self) -> None:
-        if self.batch_size < LIBERO_OBJECT_TASKS:
-            raise ValueError(f"LIBERO-Object task quotas require at least {LIBERO_OBJECT_TASKS} frames per batch.")
+        if self.batch_size < LIBERO_TASK_COUNT:
+            raise ValueError(f"LIBERO task quotas require at least {LIBERO_TASK_COUNT} frames per batch.")
 
     def batches(self, frames: Iterable[dict]) -> Iterator[dict]:
         """Emit flat batches with every task represented and equal counts over each rotation."""
@@ -37,24 +42,24 @@ class TaskQuota:
             if not task:
                 raise ValueError("Task quota sampling requires nonempty language instructions.")
             pools[task].append(frame)
-        if len(pools) != LIBERO_OBJECT_TASKS:
+        if len(pools) != LIBERO_TASK_COUNT:
             raise ValueError(
-                f"Expected {LIBERO_OBJECT_TASKS} LIBERO-Object tasks in the first {QUOTA_POOL_SIZE:,} training frames, "
+                f"Expected {LIBERO_TASK_COUNT} LIBERO tasks in the first {QUOTA_POOL_SIZE:,} training frames, "
                 f"found {len(pools)}. Check that the training split contains all tasks."
             )
 
         rng = np.random.default_rng(self.seed)
         streams = [shuffled_frames(pools[task], rng) for task in sorted(pools)]
-        base, remainder = divmod(self.batch_size, LIBERO_OBJECT_TASKS)
-        base_slots = np.tile(np.arange(LIBERO_OBJECT_TASKS), base)
+        base, remainder = divmod(self.batch_size, LIBERO_TASK_COUNT)
+        base_slots = np.tile(np.arange(LIBERO_TASK_COUNT), base)
         offset = 0
         while True:
             if offset == 0:
-                rotation = rng.permutation(LIBERO_OBJECT_TASKS)
-            extra_slots = rotation[(offset + np.arange(remainder)) % LIBERO_OBJECT_TASKS]
+                rotation = rng.permutation(LIBERO_TASK_COUNT)
+            extra_slots = rotation[(offset + np.arange(remainder)) % LIBERO_TASK_COUNT]
             for slot in rng.permutation(np.concatenate((base_slots, extra_slots))):
                 yield next(streams[slot])
-            offset = (offset + remainder) % LIBERO_OBJECT_TASKS
+            offset = (offset + remainder) % LIBERO_TASK_COUNT
 
     def apply(self, dataset: dl.DLataset) -> dl.DLataset:
         # Build the pool from encoded frames so the existing decode and augmentation still run downstream.

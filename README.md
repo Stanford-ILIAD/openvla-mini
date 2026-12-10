@@ -483,12 +483,13 @@ torchrun --standalone --nnodes 1 --nproc-per-node 8 vla-scripts/train.py \
 
 We have [LIBERO pretrained models here](https://huggingface.co/collections/Stanford-ILIAD/minivla-675a2a9aca369ff3a6c04e33)
 
-#### Task-balanced batch sampling for LIBERO-Object
+#### Task-balanced batch sampling for LIBERO
 
-Set `--task_quota_sampling True` so that each device's training batch covers all ten tasks in
-`libero_object_no_noops`. For a batch of 16, the sampler reserves one slot per task and rotates the six extra
-slots, giving each task eight samples over five batches. Use a per-device batch size of at least 10 and set
-the global batch size to the per-device batch size times the number of training processes.
+Set `--task_quota_sampling True` so that each device's training batch covers all ten tasks of one LIBERO suite.
+Choose `libero_object_no_noops`, `libero_spatial_no_noops`, `libero_goal_no_noops`, or `libero_10_no_noops`
+as `--vla.data_mix`. For a batch of 16, the sampler reserves one slot per task and rotates the six extra slots,
+giving each task eight samples over five batches. Use a per-device batch size of at least 10 and set the global
+batch size to the per-device batch size times the number of training processes.
 
 The sampler builds pools from up to 50,000 shuffled training frames per process before image decoding.
 It starts drawing batches after the pools are ready and reshuffles each task's pool when it is exhausted.

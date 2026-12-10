@@ -33,7 +33,7 @@ from prismatic.overwatch import initialize_overwatch
 from prismatic.training import VLAMetrics, get_train_strategy
 from prismatic.util import set_global_seed
 from prismatic.vla import get_vla_dataset_and_collator
-from prismatic.vla.datasets.rlds.task_quota import LIBERO_OBJECT_DATASET, TaskQuota
+from prismatic.vla.datasets.rlds.task_quota import LIBERO_TEN_TASK_DATASETS, TaskQuota
 from prismatic.vla.datasets.rlds.utils.data_utils import save_dataset_statistics
 
 # Sane Defaults
@@ -72,7 +72,7 @@ class TrainConfig:
     save_interval: int = 2500                                       # Interval for saving checkpoints (in steps)
     image_aug: bool = False                                         # Whether to enable image augmentations
     seed: int = 7                                                   # Random seed (for reproducibility)
-    task_quota_sampling: bool = False                               # Balance LIBERO-Object tasks within each batch
+    task_quota_sampling: bool = False                               # Balance tasks within an individual LIBERO suite
 
     # HF Hub Credentials (for any gated models)
     hf_token: Union[str, Path] = Path(".hf_token")                  # Environment variable or Path to HF Token
@@ -110,8 +110,8 @@ class TrainConfig:
 
         self.task_quota = None
         if self.task_quota_sampling:
-            if self.vla.data_mix != LIBERO_OBJECT_DATASET:
-                raise ValueError(f"--task_quota_sampling requires --vla.data_mix {LIBERO_OBJECT_DATASET}.")
+            if self.vla.data_mix not in LIBERO_TEN_TASK_DATASETS:
+                raise ValueError(f"--task_quota_sampling requires --vla.data_mix to be one of {LIBERO_TEN_TASK_DATASETS}.")
             if self.global_batch_size != self.per_device_batch_size * overwatch.world_size():
                 raise ValueError("Task quota sampling requires exactly one batch per device per optimizer step.")
             self.task_quota = TaskQuota(self.per_device_batch_size, self.seed + overwatch.rank())

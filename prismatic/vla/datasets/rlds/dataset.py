@@ -17,7 +17,7 @@ import tensorflow_datasets as tfds
 
 from prismatic.overwatch import initialize_overwatch
 from prismatic.vla.datasets.rlds import obs_transforms, traj_transforms
-from prismatic.vla.datasets.rlds.task_quota import LIBERO_OBJECT_DATASET, TaskQuota
+from prismatic.vla.datasets.rlds.task_quota import LIBERO_TEN_TASK_DATASETS, TaskQuota
 from prismatic.vla.datasets.rlds.utils import goal_relabeling, task_augmentation
 from prismatic.vla.datasets.rlds.utils.data_utils import (
     NormalizationType,
@@ -491,11 +491,12 @@ def make_interleaved_dataset(
             datasets according to their sampling weights. If None, defaults to AUTOTUNE for every dataset.
         traj_read_threads: total number of parallel read workers for trajectory transforms, distributed across
             datasets according to their sampling weights. If None, defaults to AUTOTUNE for every dataset.
-        task_quota: optional per-batch task quotas for training on LIBERO-Object.
+        task_quota: optional per-batch task quotas for training on a single ten-task LIBERO suite.
     """
     if task_quota is not None:
-        if not train or [kwargs["name"] for kwargs in dataset_kwargs_list] != [LIBERO_OBJECT_DATASET]:
-            raise ValueError(f"Task quota sampling requires the {LIBERO_OBJECT_DATASET} training dataset.")
+        if not train or len(dataset_kwargs_list) != 1 or dataset_kwargs_list[0]["name"] not in LIBERO_TEN_TASK_DATASETS:
+            supported = ", ".join(LIBERO_TEN_TASK_DATASETS)
+            raise ValueError(f"Task quota sampling requires one of these LIBERO training datasets: {supported}.")
         if batch_size is not None and batch_size != task_quota.batch_size:
             raise ValueError("RLDS batch size must match the task quota batch size.")
 

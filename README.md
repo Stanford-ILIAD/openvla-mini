@@ -483,6 +483,32 @@ torchrun --standalone --nnodes 1 --nproc-per-node 8 vla-scripts/train.py \
 
 We have [LIBERO pretrained models here](https://huggingface.co/collections/Stanford-ILIAD/minivla-675a2a9aca369ff3a6c04e33)
 
+#### Task-balanced batch sampling for LIBERO
+
+Set `--task_quota_sampling True` so that each device's training batch covers all ten tasks of one LIBERO suite.
+Choose `libero_object_no_noops`, `libero_spatial_no_noops`, `libero_goal_no_noops`, or `libero_10_no_noops`
+as `--vla.data_mix`. For a batch of 16, the sampler reserves one slot per task and rotates the six extra slots,
+giving each task eight samples over five batches. For any per-device batch size of at least 10, the sampler
+assigns `batch_size // 10` slots to each task and rotates the `batch_size % 10` remaining slots. Set the global
+batch size to the per-device batch size times the number of training processes.
+
+The sampler builds pools from up to 50,000 shuffled training frames per process before image decoding.
+It starts drawing batches after the pools are ready and reshuffles each task's pool when it is exhausted.
+
+This example uses the Prismatic trainer with a frozen vision backbone. Set up `.hf_token` as described above and keep
+the checkpoint's `config.json` and `dataset_statistics.json` in the model directory next to `checkpoints/`.
+
+```bash
+torchrun --standalone --nnodes=1 --nproc-per-node=1 vla-scripts/train.py \
+  --vla.type prism-qwen25-dinosiglip-224px+0_5b+mx-libero-90 \
+  --vla.data_mix libero_object_no_noops \
+  --vla.expected_world_size 1 --vla.per_device_batch_size 16 --vla.global_batch_size 16 \
+  --vla.freeze_vision_backbone True --vla.shuffle_buffer_size 2048 --vla.max_steps 15625 \
+  --data_root_dir /path/to/libero-rlds --run_root_dir /path/to/runs \
+  --pretrained_checkpoint /path/to/minivla-libero90/checkpoints/step-XXXXX.pt \
+  --is_resume False --task_quota_sampling True --trackers '["jsonl"]'
+```
+
 ---
 
 ## Action Chunking

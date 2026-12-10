@@ -33,6 +33,7 @@ from prismatic.overwatch import initialize_overwatch
 from prismatic.training import VLAMetrics, get_train_strategy
 from prismatic.util import set_global_seed
 from prismatic.vla import get_vla_dataset_and_collator
+from prismatic.vla.datasets.rlds.task_quota import LIBERO_TEN_TASK_DATASETS, TaskQuota
 from prismatic.vla.datasets.rlds.utils.data_utils import save_dataset_statistics
 
 # Sane Defaults
@@ -71,6 +72,7 @@ class TrainConfig:
     save_interval: int = 2500                                       # Interval for saving checkpoints (in steps)
     image_aug: bool = False                                         # Whether to enable image augmentations
     seed: int = 7                                                   # Random seed (for reproducibility)
+    task_quota_sampling: bool = False                               # Balance tasks within an individual LIBERO suite
 
     # HF Hub Credentials (for any gated models)
     hf_token: Union[str, Path] = Path(".hf_token")                  # Environment variable or Path to HF Token
@@ -106,6 +108,14 @@ class TrainConfig:
             self.vla.expected_world_size == overwatch.world_size()
         ), f"Expected World Size = {self.vla.expected_world_size} but Found {overwatch.world_size()} GPUs!"
 
+        self.task_quota = None
+        if self.task_quota_sampling:
+            if self.vla.data_mix not in LIBERO_TEN_TASK_DATASETS:
+                raise ValueError(f"--task_quota_sampling requires --vla.data_mix to be one of {LIBERO_TEN_TASK_DATASETS}.")
+            if self.global_batch_size != self.per_device_batch_size * overwatch.world_size():
+                raise ValueError("Task quota sampling requires exactly one batch per device per optimizer step.")
+            self.task_quota = TaskQuota(self.per_device_batch_size, self.seed + overwatch.rank())
+
     # fmt: on
 
 
@@ -119,11 +129,10 @@ def train(cfg: TrainConfig) -> None:
 
     # Configure Unique Run Name & Save Directory
     vla_id = cfg.vla.vla_id
-    cfg.run_id = (
-        f"{vla_id}+n{cfg.vla.expected_world_size // 8}+b{cfg.per_device_batch_size}+x{cfg.seed}"
-        if cfg.run_id is None
-        else cfg.run_id
-    )
+    if cfg.run_id is None:
+        cfg.run_id = f"{vla_id}+n{cfg.vla.expected_world_size // 8}+b{cfg.per_device_batch_size}+x{cfg.seed}"
+        if cfg.task_quota_sampling:
+            cfg.run_id += "--task_balanced"
     if cfg.run_id_note is not None:
         cfg.run_id += f"--{cfg.run_id_note}"
     if cfg.image_aug:
@@ -214,6 +223,7 @@ def train(cfg: TrainConfig) -> None:
         # if using wrist images, we assume we passed in a 2x image sequence len
         image_window_size=cfg.image_sequence_len // 2 if cfg.use_wrist_image else cfg.image_sequence_len,
         use_wrist_image=cfg.use_wrist_image,  # will double the sequence length
+        task_quota=cfg.task_quota,
     )
 
     # Save dataset statistics for de-normalization at inference time
